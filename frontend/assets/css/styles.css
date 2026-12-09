@@ -651,6 +651,14 @@ p, span, li, button, input {
   box-shadow: 0 25px 60px rgba(0, 0, 0, 0.18);
   overflow: hidden;
 }
+/* Modal desplazable cuyo <form> envuelve cuerpo y pie (p. ej. Programar o editar reunión):
+   el formulario debe poder encogerse para que solo .modal-body tenga scroll y el pie quede visible. */
+.modal-dialog-scrollable .modal-content > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
 .modal-header {
   border-bottom: 1px solid var(--netx-border);
   padding: 1.25rem 1.5rem;
