@@ -11,6 +11,7 @@ declare(strict_types=1);
  *   php backend/scripts/seed_demo.php
  *   php backend/scripts/seed_demo.php --force   # aunque la base ya tenga reuniones
  * Contraseña de todas las cuentas: NETX_DEMO_PASSWORD o "Demo2026*".
+ * Día de la demostración: NETX_DEMO_FECHA=AAAA-MM-DD (opcional; por omisión, hoy).
  * Credenciales: docs/USUARIOS_DEMO.md
  *
  * - Se niega a correr con APP_ENV=production (las contraseñas son públicas).
@@ -41,8 +42,20 @@ if ((int)$st->fetchColumn()) { echo "Los datos de demostración ya están cargad
 if (!$force && (int)$db->query('SELECT COUNT(*) FROM reuniones')->fetchColumn())
     demo_fail("La base ya tiene reuniones registradas. Para no mezclar datos reales con la demostración, usa una base nueva.\nSi aun así quieres agregarlos: php backend/scripts/seed_demo.php --force");
 
-$hoy   = new DateTimeImmutable('today');
-$ahora = new DateTimeImmutable('now');
+// Día de la demostración. Por omisión es hoy; NETX_DEMO_FECHA=AAAA-MM-DD permite cargar la base
+// uno o varios días antes y que las fechas queden ancladas al día de la presentación.
+$fechaDemo = trim((string)env('NETX_DEMO_FECHA', ''));
+if ($fechaDemo !== '') {
+    $hoy = DateTimeImmutable::createFromFormat('!Y-m-d', $fechaDemo);
+    if (!$hoy || $hoy->format('Y-m-d') !== $fechaDemo) demo_fail('NETX_DEMO_FECHA debe tener el formato AAAA-MM-DD.');
+    if ($hoy < new DateTimeImmutable('today')) demo_fail('NETX_DEMO_FECHA no puede ser una fecha pasada.');
+    $ahora = $hoy->setTime(8, 30);          // antes de que empiece la presentación
+} else {
+    $hoy   = new DateTimeImmutable('today');
+    $ahora = new DateTimeImmutable('now');
+}
+// Horario semanal del capítulo: jueves de 09:00 a 10:45.
+const DEMO_DIA = 'thursday'; const DEMO_INICIO = '09:00'; const DEMO_FIN = '10:45';
 $d     = fn(DateTimeImmutable $x) => $x->format('Y-m-d');
 $hash  = password_hash($password, PASSWORD_BCRYPT);
 
@@ -74,11 +87,13 @@ $externos = [
 ];
 
 /* ---------------------------------------------------------------------------
- * 2. Calendario: 8 reuniones semanales pasadas (martes) y 2 próximas.
+ * 2. Calendario: 8 reuniones semanales pasadas (jueves) y 2 próximas.
  * ------------------------------------------------------------------------- */
-$proximo = $hoy->modify('next tuesday');
+// El día de la demostración queda libre: esa reunión se programa en vivo (HU-11).
+$proximo = $hoy->modify('next ' . DEMO_DIA);   // estrictamente después del día de la demo
+$ultima  = $hoy->modify('last ' . DEMO_DIA);   // estrictamente antes del día de la demo
 $pasadas = [];                              // k => fecha; k=8 es la más antigua, k=1 la más reciente
-for ($k = 8; $k >= 1; $k--) $pasadas[$k] = $proximo->modify('-' . (7 * $k) . ' days');
+for ($k = 8; $k >= 1; $k--) $pasadas[$k] = $ultima->modify('-' . (7 * ($k - 1)) . ' days');
 // Héctor visitó en k=6 y se incorporó a partir de k=3; Patricia se dio de baja tras k=7;
 // Roberto acumuló faltas en k=8..5 y quedó suspendido.
 $ingreso = array_fill_keys(array_keys($socios), $fundacion);
@@ -174,7 +189,7 @@ try {
             $cancelada = ($kk === 6 && $i === 1);
             $ponentes[] = ['miembroId' => $M[$k], 'nombre' => $socios[$k][0], 'tema' => $socios[$k][6],
                 'estadoPonencia' => $cancelada ? 'Cancelada' : 'Realizada', 'duracionMinutos' => 10,
-                'fechaRealizacion' => $cancelada ? null : $f, 'fechaConfirmacion' => "$f 09:20:00",
+                'fechaRealizacion' => $cancelada ? null : $f, 'fechaConfirmacion' => "$f 10:35:00",
                 'confirmadoPor' => $admin, 'confirmadoPorNombre' => $adminNombre,
                 'observacionesPonencia' => $cancelada ? 'El ponente avisó un viaje de trabajo; se le asignará un nuevo turno.' : ''];
         }
@@ -182,7 +197,7 @@ try {
         $datos = ['ordenDelDia' => $agenda, 'duracionesAgenda' => $tiempos,
             'capacitacion' => ['tema' => $tema, 'instructor' => $instructor, 'duracionMinutos' => 15, 'material' => ''],
             'ponentesPrincipales' => $ponentes, 'presentacionesObjetivo' => 2, 'capacidad' => 40, 'invitados' => []];
-        $insR->execute([$f, '07:45', '09:30', $sede, 'Finalizada', json_encode($datos, JSON_UNESCAPED_UNICODE)]);
+        $insR->execute([$f, DEMO_INICIO, DEMO_FIN, $sede, 'Finalizada', json_encode($datos, JSON_UNESCAPED_UNICODE)]);
         $rid = $reunion[$kk] = (int)$db->lastInsertId();
 
         foreach ($socios as $k => $_) {
@@ -191,13 +206,13 @@ try {
             $retardo = $tipo === 'Retardo'; if ($retardo) $tipo = 'Presente';
             $pitch   = $tipo === 'Presente' && !$retardo;
             $seg     = $pitch ? 75 + (($M[$k] * 17 + $kk * 13) % 46) : 0;   // 75–120 s
-            $hora    = match (true) { $tipo === 'Inasistencia' => '09:30:00', $retardo => '07:58:00', default => sprintf('07:%02d:00', 30 + ($n++ % 14)) };
+            $hora    = match (true) { $tipo === 'Inasistencia' => '10:45:00', $retardo => '09:13:00', default => sprintf('08:%02d:00', 40 + ($n++ % 19)) };
             $insA->execute([$rid, $M[$k], 'Confirmada', $tipo, "$f $hora", $tipo === 'Suplente' ? $extra : null,
                 $pitch ? 1 : 0, $seg, $tipo === 'Inasistencia' ? 'No aplica' : ($retardo ? 'Retardo' : 'Puntual'),
                 $tipo === 'Inasistencia' ? $extra : '', $retardo ? 'Llegó durante la ronda de pitch.' : '']);
         }
         foreach ($previos as $p) if (($p['fecha_ingreso'] ?? '1900-01-01') <= $f)
-            $insA->execute([$rid, (int)$p['id_miembro'], 'Confirmada', 'Presente', "$f 07:40:00", null, 1, 100, 'Puntual', '', '']);
+            $insA->execute([$rid, (int)$p['id_miembro'], 'Confirmada', 'Presente', "$f 08:50:00", null, 1, 100, 'Puntual', '', '']);
     }
 
     /* -----------------------------------------------------------------------
@@ -212,7 +227,7 @@ try {
         $datos = ['ordenDelDia' => $agenda, 'duracionesAgenda' => $tiempos,
             'capacitacion' => ['tema' => $tema, 'instructor' => $instructor, 'duracionMinutos' => 15, 'material' => ''],
             'ponentesPrincipales' => $ponentes, 'presentacionesObjetivo' => 2, 'capacidad' => 40, 'invitados' => []];
-        $insR->execute([$d($fecha), '07:45', '09:30', $sede, 'Programada', json_encode($datos, JSON_UNESCAPED_UNICODE)]);
+        $insR->execute([$d($fecha), DEMO_INICIO, DEMO_FIN, $sede, 'Programada', json_encode($datos, JSON_UNESCAPED_UNICODE)]);
         $proximas[] = ['id' => (int)$db->lastInsertId(), 'fecha' => $d($fecha), 'ponentes' => $ponentes];
     }
 
@@ -318,7 +333,10 @@ try {
        ->execute([$M['roberto'], 'faltas', 'Suspensión', '4 inasistencias consecutivas sin aviso ni suplente.',
                   'Reuniones #' . $reunion[8] . ', #' . $reunion[7] . ', #' . $reunion[6] . ' y #' . $reunion[5] . ' sin registro de asistencia ni suplente.',
                   'Aplicada', 'Suspensión aprobada por la directiva hasta que presente un plan de asistencia.', $admin,
-                  $ids['usuario']['ricardo'], 'demo:suspension:roberto', $d($pasadas[5]) . ' 10:00:00', $d($pasadas[4]) . ' 09:45:00']);
+                  $ids['usuario']['ricardo'], 'demo:suspension:roberto', $d($pasadas[5]) . ' 11:00:00', $d($pasadas[4]) . ' 11:15:00']);
+    $cfg = json_decode((string)($db->query('SELECT datos FROM configuracion_capitulo WHERE id=1')->fetchColumn() ?: '{}'), true) ?: [];
+    $cfg += ['nombreCapitulo' => 'Capítulo Morelia', 'sedeHabitual' => $sede, 'horarioHabitual' => 'Jueves 09:00 AM - 10:45 AM'];
+    $db->prepare('INSERT INTO configuracion_capitulo (id,datos) VALUES (1,?) ON DUPLICATE KEY UPDATE datos=VALUES(datos)')->execute([json_encode($cfg, JSON_UNESCAPED_UNICODE)]);
     netx_audit('Cargar datos de demostración', 'sistema', 'demo', ['socios' => count($socios), 'reuniones' => count($pasadas) + count($proximas), 'referidos' => count($referidos)], $admin);
     $incidencias = netx_evaluate_compliance($admin);
 

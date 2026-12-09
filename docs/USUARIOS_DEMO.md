@@ -49,13 +49,13 @@ Los correos usan el dominio reservado `.example`. Si NETX envía avisos por corr
 Las fechas se calculan desde el día en que se ejecuta el script, así que la demostración siempre se ve "al día".
 
 - **Socios:** 12 activos, cada uno con un giro distinto. Además, Roberto (suspendido, con su suspensión aplicada por la directiva) y Patricia (dada de baja). Quedan cinco giros libres para registrar o incorporar socios en vivo: Consultoría Ambiental, Energía Solar, Mantenimiento Industrial, Consultoría de Negocios y Pilates y Acondicionamiento.
-- **Reuniones:** 8 finalizadas, los martes de las 8 semanas anteriores, en "Salón Cantera · Centro Histórico, Morelia", de 07:45 a 09:30. Cada una tiene:
+- **Reuniones:** 8 finalizadas, los jueves de las 8 semanas anteriores al día de la demo, en "Salón Cantera · Centro Histórico, Morelia", de 09:00 a 10:45. Cada una tiene:
   - orden del día;
   - capacitación de 15 minutos;
   - 2 ponencias realizadas (una se canceló, con su motivo);
   - asistencia confirmada de cada socio: presentes, suplentes, inasistencias con causa y retardos;
   - tiempos de pitch.
-- **Próximas reuniones:** 2, el próximo martes y el siguiente. Las programa el propio sistema de rotación de ponentes.
+- **Próximas reuniones:** 2, los dos jueves siguientes al día de la demo. El día de la demo queda **sin reunión** para programarla en vivo. Las programa el propio sistema de rotación de ponentes.
 - **Invitados:** 9 visitas. Asistieron, no se presentaron, cancelaron, se volvieron prospecto o se convirtieron en socio (Héctor). Hay dos registradas para la próxima reunión.
 - **Referidos:** 17, en todas las etapas: Referido, Contacto, Reunión 1-a-1, Oportunidad, Cotización, 4 Ganados ($251,500 MXN) y 2 Perdidos. Tres se registran el mismo día de la carga, así que el avance semanal de referidos no aparece en cero.
 - **Finanzas:**
@@ -75,6 +75,8 @@ scripts\php-command.cmd backend\scripts\migrate.php
 scripts\php-command.cmd backend\scripts\seed_demo.php
 ABRIR-NETX.cmd
 ```
+
+**Día de la demostración (opcional):** por omisión, las fechas se calculan desde el día de la carga. Para cargar la base con anticipación, agrega antes `set NETX_DEMO_FECHA=AAAA-MM-DD` con la fecha de la presentación (por ejemplo `2026-12-10`). El script rechaza fechas pasadas.
 
 Entra en <http://127.0.0.1:8000> con cualquiera de las cuentas de arriba. `set DB_NAME` solo vale para esa ventana. Para volver a tu base normal, cierra la ventana y abre `ABRIR-NETX.cmd` como siempre.
 
