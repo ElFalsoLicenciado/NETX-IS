@@ -366,12 +366,28 @@
               <input type="text" class="form-control" id="invitadoEmpresa" placeholder="Ej. Clínica Dental Morelia"
                 required>
             </div>
+            <div class="row g-3 mb-3">
+              <div class="col-sm-6">
+                <label class="form-label small fw-semibold" for="invitadoEmail">Correo *</label>
+                <input type="email" class="form-control" id="invitadoEmail" placeholder="correo@empresa.com" maxlength="150" required>
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label small fw-semibold" for="invitadoTelefono">Teléfono *</label>
+                <input type="tel" class="form-control" id="invitadoTelefono" placeholder="443-123-4567" maxlength="30" required>
+              </div>
+            </div>
             <div class="mb-3">
-              <label class="form-label small fw-semibold">Invitado Por (Socio Titular) *</label>
+              <label class="form-label small fw-semibold" for="invitadoGiro">Giro comercial *</label>
+              <input type="text" class="form-control" id="invitadoGiro" placeholder="Ej. Odontología" maxlength="100" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold" for="invitadoPorSelect">Invitado Por (Socio Titular) *</label>
               <select class="form-select" id="invitadoPorSelect" required>
                 <!-- Opciones dinámicas -->
               </select>
             </div>
+            <p class="small text-muted mb-0">El sistema revisa el cupo de la sede. El seguimiento del invitado (asistencia, prospecto, incorporación) está en <a href="invitados.html">Invitados y Prospectos</a>.</p>
+            <div id="invitadoError" class="alert alert-danger mt-3 mb-0 d-none" role="alert"></div>
           </div>
           <div class="modal-footer bg-light">
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
@@ -451,16 +467,29 @@
       // Submit Invitado
       document.getElementById('formInvitado').addEventListener('submit', async (e) => {
         e.preventDefault();
-        const inv = {
-          nombre: document.getElementById('invitadoNombre').value.trim(),
-          empresa: document.getElementById('invitadoEmpresa').value.trim(),
-          invitadoPor: document.getElementById('invitadoPorSelect').value
-        };
-        await window.NetxStore.agregarInvitadoReunion(reunionActualId, inv);
-        const modal = bootstrap.Modal.getInstance(document.getElementById('modalAgregarInvitado'));
-        if (modal) modal.hide();
-        cargarAgendaEInvitados();
-        window.NetxAlert('Invitado registrado en la sesión.');
+        // Se guarda como visita (guests.php): valida cupo, notifica al anfitrión y aparece en Invitados y Prospectos.
+        const form = e.target, boton = e.submitter, error = document.getElementById('invitadoError');
+        const valor = id => document.getElementById(id).value.trim();
+        error.classList.add('d-none');
+        if (boton) boton.disabled = true;
+        try {
+          await window.NetxStore.request('guests.php', 'POST', {
+            reunionId: reunionActualId,
+            anfitrionId: Number(document.getElementById('invitadoPorSelect').value),
+            nombre: valor('invitadoNombre'), empresa: valor('invitadoEmpresa'), email: valor('invitadoEmail'),
+            telefono: valor('invitadoTelefono'), giro: valor('invitadoGiro')
+          });
+          await window.NetxStore.refresh();
+          form.reset();
+          bootstrap.Modal.getInstance(document.getElementById('modalAgregarInvitado'))?.hide();
+          cargarAgendaEInvitados();
+          window.NetxAlert('Invitado registrado en la sesión.');
+        } catch (err) {
+          error.textContent = err.message;
+          error.classList.remove('d-none');
+        } finally {
+          if (boton) boton.disabled = false;
+        }
       });
 
       // Cronómetro
@@ -574,8 +603,10 @@
 
       // Llenar select de miembros en form invitado
       const select = document.getElementById('invitadoPorSelect');
-      const members = window.NetxStore.getMembers();
-      select.innerHTML = members.map(m => `<option value="${esc(m.nombre)}">${esc(m.nombre)}</option>`).join('');
+      const elegido = select.value;
+      const members = window.NetxStore.getMembers().filter(m => m.estatus === 'Activo');
+      select.innerHTML = '<option value="">Seleccionar socio…</option>' + members.map(m => `<option value="${m.id}">${esc(m.nombre)} · ${esc(m.empresa)}</option>`).join('');
+      select.value = elegido;
     }
 
     function cargarSociosPitch() {
